@@ -62,6 +62,8 @@ Then review focusing on: correctness, security, performance, error handling, con
 
 ### Step 4: Report and Fix
 
+Files that preview lists as Excluded (documents such as Markdown, unsupported extensions) are outside OCR. Read the diff of every excluded document with the running model and review it for factual errors, contradictions with existing specs, code, or other documents, stale text, broken links, and reproducibility of procedures. Report "files reviewed by OCR" and "documents reviewed directly by the model" separately, and include the latter in the coverage status.
+
 Record each previewed `(path, status)` as `reviewed` or `skipped`. Give a reason for every skipped entry, and report `total_files`, `reviewed_files`, `skipped_files`, and `coverage_rate`.
 
 Classify each issue by severity:
