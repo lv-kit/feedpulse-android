@@ -161,7 +161,7 @@ Compose の自動取得（text / testTag）は `ViewRootForTest`（半内部 API
 ### target
 
 `{"platform":"android","screen":"…","id":"…","path":"…","rect":{"x","y","w","h"},"label":"…"}`。null のキーは出さない。rect は画面座標の px。
-上限（`TargetLimits`）: screen 512 / id 200 / path 512 / label 200 文字（web の TARGET_LIMITS と同じ）。rect は有限・|値|≤1,000,000・w/h≥0。id か path のどちらか必須。
+上限: screen 512 / id 128 / path 512 / label 200 文字。サーバー（web の `sanitizeAutoTarget`）は id / path の超過で target 全体を捨て、label は先頭 200 文字に切る。rect の値は有限の数値。
 
 ## ビルド
 

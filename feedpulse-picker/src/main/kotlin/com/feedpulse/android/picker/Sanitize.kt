@@ -1,9 +1,9 @@
 package com.feedpulse.android.picker
 
-/** サーバー側（#106 TARGET_LIMITS）の上限。サーバーは超過した target 全体を捨てるので SDK 側で切る。 */
+/** サーバー側（web `context.ts` の `MAX_TARGET_*`）の上限。id / path / screen の超過はサーバーが target 全体を捨てるので SDK 側で切る。 */
 internal object TargetLimits {
     const val SCREEN = 512
-    const val ID = 200
+    const val ID = 128
     const val PATH = 512
     const val LABEL_MAX = 200 // PickerOptions.labelMaxChars の上限
 }
