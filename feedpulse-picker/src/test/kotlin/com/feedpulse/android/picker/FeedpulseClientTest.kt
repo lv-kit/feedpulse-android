@@ -557,9 +557,29 @@ class FeedpulseClientTest {
         assertEquals(FieldErrorCode.INVALID_OPTION, check(block("checkbox", opts = listOf("a", "b")), listOf("a", "z")))
         assertNull(check(block("checkbox", opts = listOf("a", "b")), listOf("a", "b")))
         assertEquals(FieldErrorCode.REQUIRED, check(block("checkbox", required = true, opts = listOf("a")), emptyList<String>()))
-        // 未知のブロック ID は type エラー。
+        // 項目定義に無いキーは無視する。
         val form = FeedpulseForm("i", "s", "n", "bug", 1, FeedpulseFormDefinition(false, emptyList()))
-        assertEquals(FieldErrorCode.TYPE, FormValidator.validate(form, mapOf("zzz" to "x"))["zzz"])
+        assertEquals(emptyMap<String, FieldErrorCode>(), FormValidator.validate(form, mapOf("zzz" to "x")))
+    }
+
+    @Test
+    fun validator_matchesServerNormalization() {
+        assertNull(check(block("email"), " a@b.co\u3000"))
+        assertNull(check(block("email"), "a@b\u0000.co"))
+        assertEquals(FieldErrorCode.INVALID_EMAIL, check(block("email"), "a\u3000b@c.co"))
+        assertNull(check(block("email"), "a".repeat(249) + "@b.co"))
+        assertEquals(FieldErrorCode.INVALID_EMAIL, check(block("email"), "a".repeat(250) + "@b.co"))
+        assertNull(check(block("short_text", maxLength = 3), "  abc\u0001 "))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("short_text"), "a".repeat(201)))
+        assertNull(check(block("long_text"), "a".repeat(5000)))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("long_text"), "a".repeat(5001)))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("long_text", maxLength = 3), "a\nbc"))
+        assertNull(check(block("short_text", maxLength = 3), "a\nbc"))
+        assertEquals(FieldErrorCode.REQUIRED, check(block("short_text", required = true), "\u0001"))
+        assertEquals(FieldErrorCode.TYPE, check(block("rating", max = 5.0), 1.5))
+        assertEquals(FieldErrorCode.OUT_OF_RANGE, check(block("rating", max = 5.0), 6))
+        assertEquals(FieldErrorCode.OUT_OF_RANGE, check(block("rating"), 6))
+        assertNull(check(block("rating"), 1))
     }
 
     // ---------- single-flight / キャンセル ----------
