@@ -102,7 +102,11 @@ After Git exits with code 0, read and review the entire file in chunks, then rem
 
 ### Step 4: Review Each File
 
-Create a checklist containing every `reviewable_files` entry. For each reviewable file:
+Create a checklist containing every `reviewable_files` entry and every Excluded entry except those excluded solely as `deleted`.
+
+Files that preview lists as Excluded (documents such as Markdown, test code, unsupported extensions) are outside OCR. Read the diff of every excluded file (except entries excluded solely as `deleted`) and review it directly with the reviewing model: code and tests for correctness; documents for factual errors, contradictions with existing specs, code, or other documents, stale text, broken links, and reproducibility of procedures. Report "files reviewed by OCR" and "excluded files reviewed directly by the model" separately, and include the latter in the coverage status.
+
+For each reviewable file:
 
 Use `(path, status)` as the checklist identity. Workspace mode can report the same path twice when a staged deletion is followed by an untracked recreation.
 
@@ -115,7 +119,7 @@ For large changes, review in bounded batches grouped by shared rules and diff si
 
 While reading each diff, ask which existing caller or user workflow, if any, behaves differently. Reuse the same evidence; follow a caller, contract, or test only when it helps establish a concrete before/after scenario. Compare the sides selected in Step 3 (the new side in workspace mode is the live working tree). Assess behavior changes as you review the diff. Do not run `ocr review --analysis` or pass `--analysis` to `ocr delegate`.
 
-A removed interface may matter even when there are no new lines to review. If preview excludes a file solely as `deleted`, use its old side as context when needed, without counting it as reviewed. Respect all other exclusions when following evidence.
+A removed interface may matter even when there are no new lines to review. If preview excludes a file solely as `deleted`, use its old side as context when needed, without counting it as reviewed. Do not widen context reading into other exclusions when following evidence; the direct review of Excluded files described above still applies.
 
 ### Step 5: Format Output
 
@@ -133,8 +137,6 @@ Each comment must follow this structure:
 ### Step 6: Classify and Report
 
 Identify the review mode as delegation.
-
-Files that preview lists as Excluded (documents such as Markdown, test code, unsupported extensions) are outside OCR. Read the diff of every excluded file (except entries excluded solely as `deleted`) and review it directly with the reviewing model: code and tests for correctness; documents for factual errors, contradictions with existing specs, code, or other documents, stale text, broken links, and reproducibility of procedures. Report "files reviewed by OCR" and "excluded files reviewed directly by the model" separately, and include the latter in the coverage status.
 
 Before reporting, verify that every previewed file is accounted for. Include `total_files`, `reviewed_files`, `skipped_files`, and `coverage_rate` in the summary. A skipped file must include its reason.
 
