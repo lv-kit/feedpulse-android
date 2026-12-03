@@ -73,6 +73,17 @@ class FeedpulsePickerTest {
         return ViewTargetResolver.resolve(web, 0, 0, null, emptyList(), "s", 80)!!.path
     }
 
+    @Test fun resolver_id_is_cut_to_128_chars() {
+        val act = Robolectric.buildActivity(Activity::class.java).create().get()
+        val resolver = object : ViewHitResolver {
+            override fun resolve(view: View, screenX: Int, screenY: Int) =
+                listOf(HitElement("a".repeat(129), FeedpulseRect(0.0, 0.0, 1.0, 1.0), null, "Custom"))
+        }
+        val t = ViewTargetResolver.resolve(View(act), 0, 0, null, listOf(resolver), "s", 80)!!
+        assertEquals("a".repeat(128), t.id)
+        assertValid(t)
+    }
+
     @Test fun webview_path_keeps_plain_url_without_userinfo() {
         assertEquals("WebView[https://example.com/p]", webViewPath("https://example.com/p"))
     }
