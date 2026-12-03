@@ -27,7 +27,7 @@ Branch protection に必須ステータスチェック `CI` が残っている�
 ## API 契約
 
 - 正本は `lv-kit/feedpulse-web` の `packages/shared/src/native/fixtures/contract.json`。`contract.json` はその写しで、手で編集しない
-- 契約が変わったら、正本で置き換える。`TargetSchema.kt`（web の `sanitizeTarget` の写し）も追随させる。テストは fixture を MockWebServer で再生して検証する
+- 契約が変わったら、正本で置き換える。`TargetSchema.kt`（web の `sanitizeAutoTarget` の写し）も追随させる。テストは fixture を MockWebServer で再生して検証する
 - 他の SDK（ios / rn / flutter）と契約・挙動を揃える。仕様の追加・変更は正本側で決める
 
 ## リリース
