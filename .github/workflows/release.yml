@@ -16,7 +16,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - name: タグと各モジュールの version の一致を確認
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          for f in feedpulse-*/build.gradle.kts; do
+            actual=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$f")
+            if [ "$actual" != "$expected" ]; then
+              echo "::error file=$f::タグ $GITHUB_REF_NAME と version \"$actual\" が一致しない"
+              exit 1
+            fi
+          done
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - run: ./gradlew publishAllPublicationsToGitHubPackagesRepository
         env:
           GITHUB_ACTOR: ${{ github.actor }}
