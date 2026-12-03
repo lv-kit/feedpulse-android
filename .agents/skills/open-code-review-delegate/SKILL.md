@@ -134,6 +134,8 @@ Each comment must follow this structure:
 
 Identify the review mode as delegation.
 
+Files that preview lists as Excluded (documents such as Markdown, test code, unsupported extensions) are outside OCR. Read the diff of every excluded file (except entries excluded solely as `deleted`) and review it directly with the reviewing model: code and tests for correctness; documents for factual errors, contradictions with existing specs, code, or other documents, stale text, broken links, and reproducibility of procedures. Report "files reviewed by OCR" and "excluded files reviewed directly by the model" separately, and include the latter in the coverage status.
+
 Before reporting, verify that every previewed file is accounted for. Include `total_files`, `reviewed_files`, `skipped_files`, and `coverage_rate` in the summary. A skipped file must include its reason.
 
 Group findings by severity:
