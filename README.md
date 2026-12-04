@@ -63,6 +63,7 @@ Feedpulse.configure(applicationContext, publicKey = "pk_...")
 // 2. 項目定義を取得（失敗時は前回の保存値。isStale = true）
 val config = Feedpulse.refreshConfig()
 val form = config.form("bug")!!
+val blocks = form.definition.blocks // 送信するキーはブロックの id（例: b_ab12cd34）
 
 // 3. ログイン済みユーザーの身元を渡す（任意）。顧客バックエンドが sk_ で署名した JWT をそのまま渡す
 Feedpulse.identify(jwtFromYourBackend) // null で解除
@@ -71,7 +72,7 @@ Feedpulse.identify(jwtFromYourBackend) // null で解除
 try {
     val receipt = Feedpulse.submit(
         formId = form.id,
-        fields = mapOf("title" to "ログインできない", "severity" to "high"),
+        fields = mapOf(blocks[0].id to "ログインできない", blocks[1].id to "high"),
         target = pickedTarget,                    // pickTarget の結果（任意）
         custom = mapOf("plan" to "pro"),          // context.custom（任意）
     )
@@ -99,7 +100,7 @@ Jetpack Compose からは `Feedpulse.client.config`（`StateFlow<FeedpulseConfig
 
 - **セッション**: `POST /v1/native/challenge` → Play Integrity（classic request、nonce = challenge）→ `POST /v1/native/session`。セッションは 900 秒。期限の 60 秒前に取り直し、`invalid_session` を受けたら 1 回だけ取り直してやり直す。アプリ証明の失敗（`attestation_failed`）は再試行しない。`Origin` は付けず `X-FeedPulse-Platform: android` と Bearer を送る。
 - **config**: `GET /v1/config`。成功したらローカル（SharedPreferences）に保存。通信失敗時は前回値を返す（前回値も無ければ例外）。
-- **検証**: 項目定義（必須・文字数・選択肢・メール形式・数値の範囲）で送信前に検証し、不正なら送らず `INVALID_FIELDS`。`image` / `file` ブロックは 0.2.0 では未対応（検証も送信もしない）。
+- **検証**: 項目定義（必須・文字数・選択肢・メール形式・数値の範囲）で送信前に検証し、不正なら送らず `INVALID_FIELDS`。`image` / `file` ブロックは検証せず、値をそのまま送る。
 - **送信**: 冪等キー（SDK が生成、`idempotencyKey` 引数で指定も可）を付け、通信失敗・429・5xx は同じキーで最大 3 回再送（1 秒・2 秒・4 秒。429 の `Retry-After` を優先、上限 120 秒）。`context.auto` に `os` / `locale` / `timezone` を載せ、フォームが `allowTarget` のときだけ `target` を `context.auto.target` に載せる。`identify` したトークンは `context.identity`。
 - API のベース URL の既定は本番（`https://ingest.feedpulse.stargazy.xyz`）。ローカル開発では `baseUrl` を指定する。
 
@@ -142,7 +143,7 @@ val handle = Feedpulse.pickTarget(activity, PickerOptions(), order) { result ->
 }
 ```
 
-リストには直接の子を全て一度ずつ含める。`null`、不正なリスト、例外の場合は追加順の逆順を使う。Z 値の高い子は指定順より優先される。指定しない場合は従来どおり Z 値と追加順で判定する。
+リストには直接の子を全て一度ずつ含める。`null`、不正なリスト、例外の場合は追加順の逆順を使う。Z 値の高い子は指定順より優先される。指定しない場合は Z 値と追加順で判定する。
 
 ### 明示 ID（本番ではこちらに頼る）
 
@@ -161,7 +162,7 @@ Compose の自動取得（text / testTag）は `ViewRootForTest`（半内部 API
 ### target
 
 `{"platform":"android","screen":"…","id":"…","path":"…","rect":{"x","y","w","h"},"label":"…"}`。null のキーは出さない。rect は画面座標の px。
-上限（`TargetLimits`）: screen 512 / id 200 / path 512 / label 200 文字（web の TARGET_LIMITS と同じ）。rect は有限・|値|≤1,000,000・w/h≥0。id か path のどちらか必須。
+上限（`TargetLimits`。web の `MAX_TARGET_*` と同じ）: screen 512 / id 128 / path 512 / label 200 文字。id・path・screen が超過すると、サーバーは target 全体を捨てる。screen は http / https 以外の scheme 形式（`Settings:Profile` など）でも捨てられる。rect の各値は有限の数値。
 
 ## ビルド
 

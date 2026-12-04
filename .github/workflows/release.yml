@@ -12,6 +12,18 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - name: タグとモジュールの version の一致を確認
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          expected="${TAG_NAME#v}"
+          for f in feedpulse-picker/build.gradle.kts feedpulse-compose/build.gradle.kts; do
+            actual="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$f")"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error file=$f::タグ ${TAG_NAME} と version (${actual:-未設定}) が一致しない"
+              exit 1
+            fi
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

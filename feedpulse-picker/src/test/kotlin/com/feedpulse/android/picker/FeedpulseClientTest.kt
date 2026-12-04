@@ -557,9 +557,37 @@ class FeedpulseClientTest {
         assertEquals(FieldErrorCode.INVALID_OPTION, check(block("checkbox", opts = listOf("a", "b")), listOf("a", "z")))
         assertNull(check(block("checkbox", opts = listOf("a", "b")), listOf("a", "b")))
         assertEquals(FieldErrorCode.REQUIRED, check(block("checkbox", required = true, opts = listOf("a")), emptyList<String>()))
-        // 未知のブロック ID は type エラー。
+        // 定義に無いキーは無視する（サーバーと同じ）。
         val form = FeedpulseForm("i", "s", "n", "bug", 1, FeedpulseFormDefinition(false, emptyList()))
-        assertEquals(FieldErrorCode.TYPE, FormValidator.validate(form, mapOf("zzz" to "x"))["zzz"])
+        assertEquals(emptyMap<String, FieldErrorCode>(), FormValidator.validate(form, mapOf("zzz" to "x")))
+    }
+
+    @Test
+    fun validator_matchesServerPreprocessing() {
+        // 長さと形式は、制御文字を除き trim した後で判定する。
+        assertNull(check(block("short_text", maxLength = 3), "  abc  "))
+        assertNull(check(block("short_text", maxLength = 3), "a\u0000b\u0001c"))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("short_text", maxLength = 3), " abcd "))
+        assertNull(check(block("email"), " a@b.co "))
+        // 制御文字と空白だけなら、必須は required、任意は通す。
+        assertEquals(FieldErrorCode.REQUIRED, check(block("short_text", required = true), "\u0001 \u3000"))
+        assertNull(check(block("short_text"), "\u0001 \u3000"))
+        // long_text は改行を残す。short_text は改行を除く。
+        assertNull(check(block("long_text", maxLength = 3), "a\nb"))
+        assertNull(check(block("short_text", maxLength = 2), "a\nb"))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("long_text", maxLength = 2), "a\nb"))
+        // 既定の上限（short 200 / long 5000）。
+        assertNull(check(block("short_text"), "a".repeat(200)))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("short_text"), "a".repeat(201)))
+        assertNull(check(block("long_text"), "a".repeat(5000)))
+        assertEquals(FieldErrorCode.TOO_LONG, check(block("long_text"), "a".repeat(5001)))
+        // email に maxLength は当てない。上限は 254 文字。
+        assertNull(check(block("email", maxLength = 3), "a@b.co"))
+        assertEquals(FieldErrorCode.INVALID_EMAIL, check(block("email"), "a".repeat(250) + "@b.co"))
+        // rating は整数で 1..max。
+        assertEquals(FieldErrorCode.TYPE, check(block("rating", min = 1.0, max = 5.0), 2.5))
+        assertEquals(FieldErrorCode.OUT_OF_RANGE, check(block("rating", min = 1.0, max = 5.0), 6))
+        assertNull(check(block("rating", min = 1.0, max = 5.0), 1))
     }
 
     // ---------- single-flight / キャンセル ----------

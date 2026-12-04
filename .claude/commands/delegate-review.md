@@ -60,9 +60,13 @@ After Git exits with code 0, read and review the entire file in chunks, then rem
 
 Then review focusing on: correctness, security, performance, error handling, concurrency, maintainability. Review additions, modifications, and deletions in the selected diff, including removed APIs and their existing callers for regressions. Attach findings to the relevant changed location.
 
+### Step 3b: Review Excluded Files Directly
+
+Files that `ocr delegate preview` lists as Excluded (Markdown and other documents, unsupported extensions) cannot be reviewed by `ocr`. Read their diffs directly with the commands above and review them yourself: factual errors, contradictions with existing specs/implementation/other documents, stale statements left behind, broken links, and reproducibility of procedures. Do not treat excluded files as complete while they are unreviewed.
+
 ### Step 4: Report and Fix
 
-Record each previewed `(path, status)` as `reviewed` or `skipped`. Give a reason for every skipped entry, and report `total_files`, `reviewed_files`, `skipped_files`, and `coverage_rate`.
+Record each previewed `(path, status)`, including the excluded documents you reviewed directly (report them separately from the `ocr` targets), as `reviewed` or `skipped`. Give a reason for every skipped entry, and report `total_files`, `reviewed_files`, `skipped_files`, and `coverage_rate`.
 
 Classify each issue by severity:
 
