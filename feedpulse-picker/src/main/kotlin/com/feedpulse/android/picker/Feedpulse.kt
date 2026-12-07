@@ -1,8 +1,10 @@
 package com.feedpulse.android.picker
 
+import android.annotation.TargetApi
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.view.KeyEvent
@@ -12,6 +14,10 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.WeakHashMap
 
 /** [Feedpulse.pickTarget] のオプション。 */
@@ -34,7 +40,7 @@ fun interface ChildDrawingOrderResolver {
 /** ピッカーの結果。コールバックは必ずメインスレッドで 1 回だけ呼ばれる。 */
 sealed class PickResult {
     data class Selected(val target: FeedpulseTarget) : PickResult()
-    /** 戻るキー・[PickerHandle.cancel]・別の pickTarget・Activity 破棄で中断された。 */
+    /** 戻る操作・[PickerHandle.cancel]・別の pickTarget・Activity 破棄で中断された。 */
     object Cancelled : PickResult()
     /** 機密保護のため開始しなかった（`FLAG_SECURE` の画面など）。 */
     data class Unavailable(val reason: Reason) : PickResult()
@@ -55,6 +61,8 @@ object Feedpulse {
     /** 既定の API ベース URL（本番の ingest）。 */
     const val DEFAULT_BASE_URL = "https://ingest.feedpulse.stargazy.xyz"
 
+    private val DEV_HOSTS = setOf("localhost", "127.0.0.1", "10.0.2.2")
+
     @Volatile private var configured: FeedpulseClient? = null
 
     /**
@@ -73,8 +81,14 @@ object Feedpulse {
         attestor: AppAttestor = PlayIntegrityAttestor(context),
     ): FeedpulseClient {
         require(publicKey.isNotBlank()) { "publicKey が空" }
-        val host = java.net.URI(baseUrl).host
-        require(baseUrl.startsWith("https://") || host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2") {
+        val uri = try {
+            URI(baseUrl)
+        } catch (e: URISyntaxException) {
+            throw IllegalArgumentException("baseUrl が URL として不正: ${e.message}", e)
+        }
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        require(host != null && (scheme == "https" || (scheme == "http" && host in DEV_HOSTS))) {
             "baseUrl は https（開発用の localhost / 127.0.0.1 / 10.0.2.2 のみ http 可）"
         }
         return FeedpulseClient(
@@ -180,6 +194,7 @@ object Feedpulse {
         private val callback: (PickResult) -> Unit,
     ) : PickerHandle {
         private var overlay: Overlay? = null
+        private var backCallback: Any? = null
         private var done = false
         private val lifecycle = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityDestroyed(a: Activity) { if (a === activity) finish(PickResult.Cancelled) }
@@ -199,6 +214,8 @@ object Feedpulse {
             overlay = o
             decor.addView(o, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             o.requestFocus()
+            // 予測型「戻る」が有効だと KEYCODE_BACK が届かないので、API 33+ はコールバックでも受ける。
+            if (Build.VERSION.SDK_INT >= 33) backCallback = BackCallbacks.register(activity) { finish(PickResult.Cancelled) }
             activity.application.registerActivityLifecycleCallbacks(lifecycle)
         }
 
@@ -220,6 +237,8 @@ object Feedpulse {
             done = true
             overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
             overlay = null
+            if (Build.VERSION.SDK_INT >= 33) backCallback?.let { BackCallbacks.unregister(activity, it) }
+            backCallback = null
             runCatching { activity.application.unregisterActivityLifecycleCallbacks(lifecycle) }
             if (active[activity] === this) active.remove(activity)
             callback(result)
@@ -230,6 +249,19 @@ object Feedpulse {
                 override val isActive = false
                 override fun cancel() {}
             }
+        }
+    }
+
+    @TargetApi(33)
+    private object BackCallbacks {
+        fun register(activity: Activity, onBack: () -> Unit): Any {
+            val cb = OnBackInvokedCallback { onBack() }
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, cb)
+            return cb
+        }
+
+        fun unregister(activity: Activity, callback: Any) {
+            runCatching { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback as OnBackInvokedCallback) }
         }
     }
 

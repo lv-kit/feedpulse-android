@@ -96,12 +96,12 @@ Jetpack Compose からは `Feedpulse.client.config`（`StateFlow<FeedpulseConfig
 - `Feedpulse.client` / `identify(token)` / `suspend refreshConfig()` / `suspend submit(...)`（`client` への委譲）
 - `FeedpulseClient`: `config` / `lastError`（StateFlow）、`identify`、`refreshConfig`、`submit`
 - `FormValidator.validate(form, fields)`: 送信前の入力検証（`submit` も内部で呼ぶ）
-- `FeedpulseException(code: FeedpulseErrorCode, httpStatus, fieldErrors, identityCode, retryAfterSeconds)`。`code` は契約のエラーコード（`invalid_session`、`rate_limited`、`identity_invalid` など）と、SDK 側の `NETWORK` / `ATTESTATION_UNAVAILABLE` / `NOT_CONFIGURED` / `UNEXPECTED_RESPONSE`
+- `FeedpulseException(code: FeedpulseErrorCode, message, httpStatus, fieldErrors, identityCode, retryAfterSeconds, cause)`。`code` は契約のエラーコード（`invalid_session`、`rate_limited`、`identity_invalid` など）と、SDK 側の `NETWORK` / `ATTESTATION_UNAVAILABLE` / `NOT_CONFIGURED` / `UNEXPECTED_RESPONSE`
 - `AppAttestor`: アプリ証明の差し替え口（テスト用など）
 
 ### 挙動
 
-- **セッション**: `POST /v1/native/challenge` → Play Integrity（classic request、nonce = challenge）→ `POST /v1/native/session`。セッションは 900 秒。期限の 60 秒前に取り直し、`invalid_session` を受けたら 1 回だけ取り直してやり直す。アプリ証明の失敗（`attestation_failed`）は再試行しない。`Origin` は付けず `X-FeedPulse-Platform: android` と Bearer を送る。
+- **セッション**: `POST /v1/native/challenge` → Play Integrity（classic request、nonce = challenge）→ `POST /v1/native/session`。セッションは 900 秒。受信から数えて期限の 60 秒前に取り直し（端末時計のずれは、応答の `Date` ヘッダーで補正する）、`invalid_session` を受けたら 1 回だけ取り直してやり直す。アプリ証明の失敗（`attestation_failed`）は再試行しない。`Origin` は付けず `X-FeedPulse-Platform: android` と Bearer を送る。
 - **config**: `GET /v1/config`。成功したらローカル（SharedPreferences）に保存。通信失敗時は前回値を返す（前回値も無ければ例外）。
 - **検証**: 項目定義（必須・文字数・選択肢・メール形式・数値の範囲）で送信前に検証し、不正なら送らず `INVALID_FIELDS`。`image` / `file` ブロックは添付のアップロードに未対応で、SDK は検証せず、指定された値をそのまま送る。
 - **送信**: 冪等キー（SDK が生成、`idempotencyKey` 引数で指定も可）を付け、通信失敗・429・5xx は同じキーで最大 3 回再送（1 秒・2 秒・4 秒。429 の `Retry-After` を優先、上限 120 秒）。`context.auto` に `os` / `locale` / `timezone` を載せ、フォームが `allowTarget` のときだけ `target` を `context.auto.target` に載せる。`identify` したトークンは `context.identity`。
@@ -129,10 +129,10 @@ val handle = Feedpulse.pickTarget(activity, PickerOptions(labelMaxChars = 40, sc
 handle.cancel() // 途中で閉じる
 ```
 
-- 全面の透明オーバーレイを Activity の decor view に足し、次のタップを奪う。戻るキー / `cancel()` / Activity 破棄で `Cancelled`。
+- 全面の透明オーバーレイを Activity の decor view に足し、次のタップを奪う。戻る操作（戻るキー、API 33+ の予測型「戻る」）/ `cancel()` / Activity 破棄で `Cancelled`。
 - メインスレッド専用。コールバックは 1 回だけ。Dialog / PopupWindow（別ウィンドウ）は対象外。
 - `FLAG_SECURE` のウィンドウでは開始しない（`Unavailable(SECURE_WINDOW)`）。
-- `EditText` / パスワード入力の値は取らない（`contentDescription` のみ）。`WebView` 内は取らず、WebView 全体の bounds と URL（クエリ・フラグメント除去）だけ `path` に入る。
+- `EditText`・編集可能な `TextView`・パスワード入力の値は取らない（`contentDescription` のみ）。`WebView` 内は取らず、WebView 全体の bounds と URL（クエリ・フラグメント除去）だけ `path` に入る。
 - 明示 ID が自動取得より常に優先される（最も内側の明示 ID を持つ祖先または自身が選ばれる）。
 
 独自の子描画順を持つ `ViewGroup` では、そのグループの直接の子を前面から背面の順に返す。対象外のグループには `null` を返す。

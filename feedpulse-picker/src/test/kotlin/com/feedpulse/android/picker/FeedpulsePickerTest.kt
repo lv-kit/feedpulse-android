@@ -30,9 +30,18 @@ class FeedpulsePickerTest {
     private val results = ArrayList<PickResult>()
     private var clicked = false
 
-    private fun launch(build: (Activity, LinearLayout) -> Unit): Activity {
+    /** 予測型「戻る」を有効にする（マニフェストの android:enableOnBackInvokedCallback="true" 相当）。 */
+    private fun enablePredictiveBack(a: Activity) {
+        val info = a.applicationInfo
+        val f = android.content.pm.ApplicationInfo::class.java.getField("privateFlagsExt")
+        val enableFlag = 1 shl 3 // PRIVATE_FLAG_EXT_ENABLE_ON_BACK_INVOKED_CALLBACK
+        f.setInt(info, f.getInt(info) or enableFlag)
+    }
+
+    private fun launch(predictiveBack: Boolean = false, build: (Activity, LinearLayout) -> Unit): Activity {
         val c = Robolectric.buildActivity(Activity::class.java).create()
         val a = c.get()
+        if (predictiveBack) enablePredictiveBack(a)
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         build(a, col)
         a.setContentView(col, ViewGroup.LayoutParams(600, 1000))
@@ -48,17 +57,28 @@ class FeedpulsePickerTest {
     private fun pick(a: Activity, o: PickerOptions = PickerOptions()) =
         Feedpulse.pickTarget(a, o) { results.add(it) }
 
-    private fun overlayOf(a: Activity): View {
-        val d = a.window.decorView as ViewGroup
-        return d.getChildAt(d.childCount - 1)
+    /** システムの「戻る」（予測型を含む）を、Activity に登録済みの OnBackInvokedCallback へ届ける。 */
+    private fun invokeBack(a: Activity) {
+        val proxy = a.onBackInvokedDispatcher
+        fun field(o: Any, name: String) = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o)
+        val actual = field(proxy, "mActualDispatcher")
+        
+        val top = if (actual != null) {
+            actual.javaClass.getMethod("getTopCallback").invoke(actual)
+        } else {
+            (field(proxy, "mCallbacks") as List<*>).lastOrNull()?.let { field(it, "first") }
+        }
+        (top as? android.window.OnBackInvokedCallback)?.onBackInvoked()
     }
 
     private fun tapCenter(a: Activity, v: View) {
         val loc = IntArray(2); v.getLocationOnScreen(loc)
         val x = loc[0] + v.width / 2f; val y = loc[1] + v.height / 2f
-        val o = overlayOf(a); val t = SystemClock.uptimeMillis()
-        o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
-        o.dispatchTouchEvent(MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, x, y, 0))
+        // オーバーレイを直接呼ばず、ウィンドウの最上位から配送する（下のビューに届かないことも検証できる）。
+        ShadowLooper.idleMainLooper()
+        val w = a.window.decorView; val t = SystemClock.uptimeMillis()
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, x, y, 0))
     }
 
     private fun selected() = (results.single() as PickResult.Selected).target
@@ -211,13 +231,82 @@ class FeedpulsePickerTest {
     }
 
     @Test fun invisible_views_are_skipped() {
-        lateinit var shown: View
+        lateinit var hidden: View
         val a = launch { act, col ->
-            shown = col.add(Button(act).apply { text = "shown" })
-            (col.add(Button(act).apply { text = "gone"; feedpulseId("hidden") }) as View).visibility = View.GONE
+            col.add(Button(act).apply { text = "shown" })
+            hidden = col.add(Button(act).apply { text = "invisible"; feedpulseId("hidden"); visibility = View.INVISIBLE })
         }
-        pick(a); tapCenter(a, shown)
-        assertEquals("shown", selected().label)
+        // INVISIBLE は領域を持つ。その位置をタップしても、その View は選ばれない。
+        assertTrue(hidden.height > 0)
+        pick(a); tapCenter(a, hidden)
+        assertNull(selected().id)
+        assertNull(selected().label)
+    }
+
+    @Test fun text_view_with_key_listener_is_treated_as_text_input() {
+        lateinit var tv: View
+        val a = launch { act, col ->
+            tv = col.add(TextView(act).apply {
+                text = "typed-by-user"
+                keyListener = android.text.method.TextKeyListener.getInstance()
+            })
+        }
+        pick(a); tapCenter(a, tv)
+        assertNull(selected().label)
+        assertFalse(selected().toJson().contains("typed-by-user"))
+    }
+
+    @Test fun text_view_that_is_a_text_editor_is_treated_as_text_input() {
+        lateinit var tv: View
+        val a = launch { act, col ->
+            tv = col.add(object : TextView(act) {
+                override fun onCheckIsTextEditor() = true
+            }.apply { text = "typed-by-user" })
+        }
+        pick(a); tapCenter(a, tv)
+        assertNull(selected().label)
+    }
+
+    @Test fun long_path_is_not_cut_inside_a_surrogate_pair() {
+        val act = Robolectric.buildActivity(Activity::class.java).create().get()
+        for (pad in 0..1) {
+            val segments = listOf("x".repeat(pad) + "😀".repeat(50)) + List(8) { "😀".repeat(50) }
+            val resolver = object : ViewHitResolver {
+                override fun resolve(view: View, screenX: Int, screenY: Int) =
+                    segments.map { HitElement(null, FeedpulseRect(0.0, 0.0, 1.0, 1.0), null, it) }
+            }
+            val path = ViewTargetResolver.resolve(View(act), 0, 0, null, listOf(resolver), "s", 80)!!.path!!
+            assertTrue(path.length <= TargetLimits.PATH)
+            // 先頭は省略記号。続く文字がペアの後半で始まってはならない。
+            assertEquals('…', path[0])
+            assertFalse("path=$path", Character.isLowSurrogate(path[1]))
+        }
+    }
+
+    @Test fun non_finite_numbers_are_rejected_by_json_encoder() {
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            try {
+                Json.encode(mapOf("n" to bad))
+                org.junit.Assert.fail("非有限数がエンコードされた: $bad")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        assertEquals("""{"n":1.5}""", Json.encode(mapOf("n" to 1.5)))
+    }
+
+    @Test fun back_invocation_cancels_the_picker() {
+        val a = launch(predictiveBack = true) { act, col -> col.add(Button(act)) }
+        pick(a)
+        invokeBack(a)
+        assertEquals(listOf<PickResult>(PickResult.Cancelled), results)
+    }
+
+    @Test fun back_callback_is_unregistered_after_finish() {
+        val a = launch(predictiveBack = true) { act, col -> col.add(Button(act)) }
+        pick(a).cancel()
+        results.clear()
+        invokeBack(a)
+        assertTrue(results.isEmpty())
     }
 
     @Test fun elevation_and_translation_z_override_child_order() {

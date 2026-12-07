@@ -101,8 +101,10 @@ internal object ViewTargetResolver {
     }
 
     private fun isTextInput(v: View): Boolean {
-        if (v is EditText) return true
+        // EditText を継承しない編集可能な View（入力を受ける TextView・独自エディタ）も入力欄として扱う。
+        if (v is EditText || v.onCheckIsTextEditor()) return true
         if (v !is TextView) return false
+        if (v.keyListener != null) return true
         if (v.transformationMethod is PasswordTransformationMethod) return true
         val type = v.inputType
         if (type and InputType.TYPE_MASK_CLASS == 0) return false
@@ -140,7 +142,10 @@ internal object ViewTargetResolver {
         if (segments.isEmpty()) return null
         var s = segments.joinToString(" > ") { Sanitize.text(it, 128) ?: "?" }
         if (s.length > TargetLimits.PATH) {
-            s = "…" + s.takeLast(TargetLimits.PATH - 1)
+            var tail = s.takeLast(TargetLimits.PATH - 1)
+            // 先頭がサロゲートペアの後半なら、ペアを割らないよう落とす。
+            if (tail.isNotEmpty() && Character.isLowSurrogate(tail[0])) tail = tail.substring(1)
+            s = "…$tail"
         }
         return s
     }

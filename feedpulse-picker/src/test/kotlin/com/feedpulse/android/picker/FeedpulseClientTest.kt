@@ -248,10 +248,8 @@ class FeedpulseClientTest {
         for (name in listOf("submit-ok", "submit-ok-with-identity")) {
             seen.clear()
             happyRoutes()
-            val c = client()
             val body = substitute(fx(name).getJSONObject("request").getJSONObject("body"), "id.jwt.token") as JSONObject
             val ctx = body.optJSONObject("context")
-            ctx?.optString("identity")?.takeIf { it.isNotEmpty() }?.let { c.identify(it) }
             val fields = body.getJSONObject("fields").let { f -> f.keys().asSequence().associateWith { f.get(it) } }
             val custom = ctx?.optJSONObject("custom")?.let { f -> f.keys().asSequence().associateWith { f.get(it) as Any } }
             val auto = ctx?.optJSONObject("auto")
@@ -517,15 +515,42 @@ class FeedpulseClientTest {
         assertFalse(json(requests("/v1/submit").single().body.readUtf8()).getJSONObject("fields").has("body"))
     }
 
-    @Test
-    fun configure_rejectsPlainHttp() {
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    @After
+    fun resetConfiguredClient() {
+        // Feedpulse.configure はシングルトンを書き換えるので、他のテストへ残さない。
+        Feedpulse::class.java.getDeclaredField("configured").apply { isAccessible = true }.set(null, null)
+    }
+
+    private fun configure(baseUrl: String) = Feedpulse.configure(
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(),
+        "pk_x", baseUrl, AppAttestor { "t" },
+    )
+
+    private fun assertConfigureRejects(baseUrl: String) {
         try {
-            Feedpulse.configure(ctx, "pk_x", "http://example.com", AppAttestor { "t" })
-            fail("http は拒否される")
+            configure(baseUrl)
+            fail("拒否されるはず: $baseUrl")
         } catch (_: IllegalArgumentException) {
         }
-        Feedpulse.configure(ctx, "pk_x", "http://localhost:8787", AppAttestor { "t" })
+    }
+
+    @Test
+    fun configure_rejectsPlainHttp() {
+        assertConfigureRejects("http://example.com")
+        configure("http://localhost:8787")
+    }
+
+    @Test
+    fun configure_rejectsMalformedAndNonHttpSchemes() {
+        for (bad in listOf("not a uri", "file://localhost/etc", "ftp://127.0.0.1/", "ws://10.0.2.2/", "https://", "/relative")) {
+            assertConfigureRejects(bad)
+        }
+    }
+
+    @Test
+    fun configure_schemeAndHostAreCaseInsensitive() {
+        configure("HTTPS://ingest.example.com")
+        configure("Http://LocalHost:8787")
     }
 
     // ---------- バリデーション ----------
@@ -580,6 +605,88 @@ class FeedpulseClientTest {
         assertEquals(FieldErrorCode.OUT_OF_RANGE, check(block("rating", max = 5.0), 6))
         assertEquals(FieldErrorCode.OUT_OF_RANGE, check(block("rating"), 6))
         assertNull(check(block("rating"), 1))
+    }
+
+    // ---------- 端末時計のずれ・例外の包み込み ----------
+
+    private fun httpDate(epochSeconds: Long): String =
+        java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("GMT") }
+            .format(java.util.Date(epochSeconds * 1000))
+
+    @Test
+    fun session_isValidByReceivedTimeWhenDeviceClockIsAhead() {
+        happyRoutes()
+        // 端末時計はサーバーより 840 秒進んでいる。サーバー時刻は Date ヘッダー、expiresAt はそこから 900 秒後。
+        val serverNow = now / 1000 - 840
+        route(
+            "/v1/native/session",
+            MockResponse().setHeader("Date", httpDate(serverNow))
+                .setBody("{\"session\":\"jwt\",\"expiresAt\":${serverNow + 900}}"),
+        )
+        val c = client()
+        runBlocking { c.refreshConfig(); c.refreshConfig() }
+        assertEquals("端末時計がずれていても、受信後 900 秒の有効期間で使い回す", 1, requests("/v1/native/session").size)
+        // 受信から 839 秒は有効、841 秒で取り直す（期限の 60 秒前）。
+        now += 839_000L
+        runBlocking { c.refreshConfig() }
+        assertEquals(1, requests("/v1/native/session").size)
+        now += 2_000L
+        runBlocking { c.refreshConfig() }
+        assertEquals(2, requests("/v1/native/session").size)
+    }
+
+    @Test
+    fun attestorThrowingUnexpectedException_isWrapped() {
+        happyRoutes()
+        val c = client(attestor = AppAttestor { throw IllegalStateException("boom") })
+        val e = fail { c.submit(formId, mapOf("title" to "x", "severity" to "high")) }
+        assertEquals(FeedpulseErrorCode.ATTESTATION_UNAVAILABLE, e.code)
+        assertTrue(e.cause is IllegalStateException)
+        assertEquals(e, c.lastError.value)
+        val e2 = fail { c.refreshConfig() }
+        assertEquals("config の解釈失敗に誤分類しない", FeedpulseErrorCode.ATTESTATION_UNAVAILABLE, e2.code)
+    }
+
+    @Test
+    fun transportThrowingUnexpectedException_isWrapped() {
+        val c = client(transport = { throw ClassCastException("not http") })
+        val e = fail { c.submit(formId, mapOf("title" to "x")) }
+        assertEquals(FeedpulseErrorCode.NETWORK, e.code)
+        assertTrue(e.cause is ClassCastException)
+        assertEquals(e, c.lastError.value)
+    }
+
+    @Test
+    fun urlConnectionTransport_nonHttpUrlIsIOException() {
+        try {
+            UrlConnectionTransport().execute(HttpRequest("GET", "file:///etc/hosts", emptyMap()))
+            fail("IOException が投げられなかった")
+        } catch (_: IOException) {
+        }
+    }
+
+    @Test
+    fun unknownFormWhileOffline_reportsNetworkErrorNotUnknownForm() {
+        happyRoutes()
+        val store = InMemoryConfigStore()
+        runBlocking { client(store = store).refreshConfig() }
+        val c = client(store = store, transport = { throw IOException("offline") })
+        assertTrue(c.config.value!!.isStale)
+        val e = fail { c.submit("00000000-0000-4000-8000-000000000000", emptyMap()) }
+        assertEquals(FeedpulseErrorCode.NETWORK, e.code)
+        assertTrue(e.isRetryable)
+    }
+
+    @Test
+    fun nonFiniteNumberInUndefinedField_isRejectedWithoutSending() {
+        happyRoutes()
+        val c = client()
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY)) {
+            val e = fail { c.submit(formId, mapOf("title" to "x", "severity" to "low", "extra" to bad)) }
+            assertEquals(FeedpulseErrorCode.INVALID_FIELDS, e.code)
+        }
+        assertTrue(requests("/v1/submit").isEmpty())
     }
 
     // ---------- single-flight / キャンセル ----------

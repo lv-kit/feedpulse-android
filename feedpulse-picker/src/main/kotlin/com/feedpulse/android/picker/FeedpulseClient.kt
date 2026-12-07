@@ -51,7 +51,8 @@ class FeedpulseClient internal constructor(
     private val base = baseUrl.trimEnd('/')
     private val cacheKey = "$base|$publicKey"
 
-    private class Session(val token: String, val expiresAtSeconds: Long)
+    /** [receivedAtMillis] は受信時の端末時計。有効期間は端末時計の絶対値でなく、受信時刻からの相対で見る。 */
+    private class Session(val token: String, val receivedAtMillis: Long, val lifetimeMillis: Long)
 
     private val sessionMutex = Mutex()
     @Volatile private var session: Session? = null
@@ -151,7 +152,11 @@ class FeedpulseClient internal constructor(
             current = refreshConfig()
             form = current.formById(formId)
         }
-        if (form == null) throw FeedpulseException(FeedpulseErrorCode.UNKNOWN_FORM, "formId=$formId は config に無い")
+        if (form == null) {
+            // 取り直しに失敗して古い定義のままなら、フォームが無いとは言い切れない。通信エラーを返す（再試行できる）。
+            if (current?.isStale == true) _lastError.value?.let { throw it }
+            throw FeedpulseException(FeedpulseErrorCode.UNKNOWN_FORM, "formId=$formId は config に無い")
+        }
         var errors = FormValidator.validate(form, sendFields)
         if (errors.isNotEmpty() && current?.isStale == true) {
             // 古い保存値で弾かない。最新の定義を取り直して検証し直す（取れなければ古い定義のまま）。
@@ -169,14 +174,19 @@ class FeedpulseClient internal constructor(
         if (!custom.isNullOrEmpty()) context["custom"] = custom
         identityToken?.let { context["identity"] = it }
 
-        val body = Json.encode(
-            mapOf(
-                "formId" to formId,
-                "idempotencyKey" to key,
-                "fields" to sendFields,
-                "context" to context,
-            ),
-        )
+        val body = try {
+            Json.encode(
+                mapOf(
+                    "formId" to formId,
+                    "idempotencyKey" to key,
+                    "fields" to sendFields,
+                    "context" to context,
+                ),
+            )
+        } catch (e: IllegalArgumentException) {
+            // 非有限の数値（NaN / Infinity）など JSON にできない値。
+            throw FeedpulseException(FeedpulseErrorCode.INVALID_FIELDS, "送信内容を JSON にできない: ${e.message}", cause = e)
+        }
 
         var attempt = 0
         while (true) {
@@ -207,7 +217,7 @@ class FeedpulseClient internal constructor(
      */
     internal suspend fun ensureSession(forceNew: Boolean, rejectedToken: String? = null): String = sessionMutex.withLock {
         val cur = session
-        if (cur != null && nowMillis() / 1000 < cur.expiresAtSeconds - SESSION_REFRESH_MARGIN_SECONDS) {
+        if (cur != null && nowMillis() - cur.receivedAtMillis < cur.lifetimeMillis - SESSION_REFRESH_MARGIN_SECONDS * 1000) {
             if (!forceNew || (rejectedToken != null && cur.token != rejectedToken)) return@withLock cur.token
         }
         session = null
@@ -224,7 +234,16 @@ class FeedpulseClient internal constructor(
         val ch = post("/v1/native/challenge", Json.encode(mapOf("pk" to publicKey)), null)
         val challenge = parseObject(ch.body).optString("challenge")
         if (challenge.isEmpty()) throw FeedpulseException(FeedpulseErrorCode.UNEXPECTED_RESPONSE, "challenge の応答が不正", ch.status)
-        val token = attestor.attest(challenge)
+        val token = try {
+            attestor.attest(challenge)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FeedpulseException) {
+            throw e
+        } catch (e: Exception) {
+            // 独自の AppAttestor が FeedpulseException 以外を投げても、SDK の例外として扱う。
+            throw FeedpulseException(FeedpulseErrorCode.ATTESTATION_UNAVAILABLE, "アプリ証明に失敗: ${e.message}", cause = e)
+        }
         val body = Json.encode(
             mapOf(
                 "pk" to publicKey,
@@ -242,7 +261,10 @@ class FeedpulseClient internal constructor(
         if (jwt.isEmpty() || expiresAt == null) {
             throw FeedpulseException(FeedpulseErrorCode.UNEXPECTED_RESPONSE, "session の応答が不正", res.status)
         }
-        session = Session(jwt, expiresAt)
+        // サーバー時刻（Date ヘッダー）が取れれば、端末時計のずれを除いた有効期間にする。
+        val receivedAt = nowMillis()
+        val serverNowSeconds = parseHttpDate(res.headers["date"]) ?: (receivedAt / 1000)
+        session = Session(jwt, receivedAt, (expiresAt - serverNowSeconds) * 1000)
         return jwt
     }
 
@@ -294,6 +316,13 @@ class FeedpulseClient internal constructor(
         } catch (e: IOException) {
             // キャンセルで接続を切られたときの IOException は、通信エラーでなくキャンセルとして扱う。
             currentCoroutineContext().ensureActive()
+            throw FeedpulseException(FeedpulseErrorCode.NETWORK, e.message ?: "通信に失敗", cause = e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FeedpulseException) {
+            throw e
+        } catch (e: Exception) {
+            // 独自の HttpTransport が IOException 以外を投げても、SDK の例外として扱う。
             throw FeedpulseException(FeedpulseErrorCode.NETWORK, e.message ?: "通信に失敗", cause = e)
         }
         if (res.status in 200..299) return res
@@ -347,6 +376,18 @@ class FeedpulseClient internal constructor(
         internal val IDEMPOTENCY_KEY = Regex("^[A-Za-z0-9_-]{16,64}$")
         /** 期限のこの秒数前になったらセッションを取り直す。 */
         internal const val SESSION_REFRESH_MARGIN_SECONDS = 60L
+
+        /** HTTP の Date ヘッダー（RFC 1123）を epoch 秒にする。無い・解釈できないなら null。 */
+        internal fun parseHttpDate(value: String?): Long? {
+            if (value.isNullOrBlank()) return null
+            return try {
+                val f = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
+                f.timeZone = TimeZone.getTimeZone("GMT")
+                f.parse(value.trim())!!.time / 1000
+            } catch (_: java.text.ParseException) {
+                null
+            }
+        }
 
         internal fun defaultDeviceContext(): Map<String, String> = mapOf(
             "os" to "Android ${Build.VERSION.RELEASE}",
