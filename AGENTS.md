@@ -13,10 +13,12 @@ FeedPulse（Cloudflare Workers 上のフィードバック収集・配信 SaaS�
 
 ## 検証
 
-PR 作成前に、次をローカルで実行する（CI では検証しない）。JDK 17 と Android SDK が要る（`local.properties` の `sdk.dir` は Git 管理外）。
+PR 作成前に、次をローカルで実行する（CI では検証しない）。JDK 17 と Android SDK が要る（SDK の場所は `ANDROID_HOME` か `local.properties` の `sdk.dir` で指定する。`local.properties` は Git 管理外）。
+
+JDK 17 は `JAVA_HOME` で指定する。Homebrew の `openjdk@17` は `/usr/libexec/java_home` では検出されないため、`export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"` を使う。
 
 - `./gradlew build publishToMavenLocal`: ビルド・テスト・lint の検証
-- `JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew test`: 単体テストのみ
+- `./gradlew test`: 単体テストのみ
 
 ## CI の方針
 
