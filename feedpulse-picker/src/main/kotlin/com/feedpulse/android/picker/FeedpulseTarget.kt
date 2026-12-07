@@ -47,7 +47,12 @@ internal object Json {
     private fun write(sb: StringBuilder, v: Any?) {
         when (v) {
             null -> sb.append("null")
-            is Number, is Boolean -> sb.append(v.toString())
+            is Number -> {
+                // NaN / Infinity は JSON の数値でない（不正な JSON になる）。
+                require(!(v is Double && !v.isFinite()) && !(v is Float && !v.isFinite())) { "JSON に出せない数値: $v" }
+                sb.append(v.toString())
+            }
+            is Boolean -> sb.append(v.toString())
             is Map<*, *> -> {
                 sb.append('{')
                 var first = true

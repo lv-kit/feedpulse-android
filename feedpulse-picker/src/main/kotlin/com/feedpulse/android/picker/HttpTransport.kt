@@ -67,7 +67,8 @@ internal class UrlConnectionTransport(
     override fun execute(request: HttpRequest): HttpResponse = execute(request, CancelHandle())
 
     override fun execute(request: HttpRequest, handle: CancelHandle): HttpResponse {
-        val conn = URL(request.url).openConnection() as HttpURLConnection
+        val conn = URL(request.url).openConnection() as? HttpURLConnection
+            ?: throw IOException("http(s) 以外の URL は扱えない")
         handle.attach(conn)
         try {
             handle.throwIfCancelled()
