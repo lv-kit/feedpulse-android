@@ -284,8 +284,8 @@ class FeedpulseClientTest {
         val e = fail { client().submit(formId, mapOf("title" to "x", "severity" to "high")) }
         assertEquals(FeedpulseErrorCode.UNEXPECTED_RESPONSE, e.code)
         assertEquals(2L, e.retryAfterSeconds)
-        assertEquals(listOf(2_000L, 2_000L, 2_000L), sleeps)
-        assertEquals(4, requests("/v1/submit").size)
+        assertEquals(listOf(2_000L, 2_000L), sleeps)
+        assertEquals(3, requests("/v1/submit").size)
     }
 
     @Test
@@ -308,12 +308,12 @@ class FeedpulseClientTest {
                 assertEquals(name, f.keys().asSequence().associateWith { f.getString(it) }, e.fieldErrors.mapValues { it.value.wire })
             }
             when (name) {
-                // 429 は Retry-After(30s) を守って 3 回再送してから諦める（同じ冪等キー）。
+                // 429 は Retry-After(30s) を守って 2 回再送してから諦める（同じ冪等キー）。
                 "submit-rate-limited" -> {
-                    assertEquals(listOf(30_000L, 30_000L, 30_000L), sleeps)
+                    assertEquals(listOf(30_000L, 30_000L), sleeps)
                     assertEquals(30L, e.retryAfterSeconds)
                     val keys = requests("/v1/submit").map { json(it.body.readUtf8()).getString("idempotencyKey") }.toSet()
-                    assertEquals(4, requests("/v1/submit").size)
+                    assertEquals(3, requests("/v1/submit").size)
                     assertEquals(1, keys.size)
                 }
                 // 期限切れのセッションは取り直して 1 回だけやり直す。
@@ -478,7 +478,7 @@ class FeedpulseClientTest {
         val e = fail { client().submit(formId, mapOf("title" to "x", "severity" to "low")) }
         assertEquals(FeedpulseErrorCode.INTERNAL, e.code)
         assertEquals(502, e.httpStatus)
-        assertEquals(4, requests("/v1/submit").size)
+        assertEquals(3, requests("/v1/submit").size)
         assertNotNull(e.message)
     }
 
@@ -582,6 +582,15 @@ class FeedpulseClientTest {
         assertEquals(FieldErrorCode.INVALID_OPTION, check(block("checkbox", opts = listOf("a", "b")), listOf("a", "z")))
         assertNull(check(block("checkbox", opts = listOf("a", "b")), listOf("a", "b")))
         assertEquals(FieldErrorCode.REQUIRED, check(block("checkbox", required = true, opts = listOf("a")), emptyList<String>()))
+        val u1 = "11111111-1111-4111-8111-111111111111"
+        val u2 = "22222222-2222-4222-8222-222222222222"
+        fun upload(type: String, maxFiles: Int?) = FeedpulseBlock("b", type, "L", false, maxFiles = maxFiles)
+        assertEquals(FieldErrorCode.TYPE, check(upload("image", 2), u1))
+        assertEquals(FieldErrorCode.INVALID_UPLOAD, check(upload("file", 2), listOf("nope")))
+        assertEquals(FieldErrorCode.INVALID_UPLOAD, check(upload("file", 2), listOf(u1, u1)))
+        assertEquals(FieldErrorCode.TOO_MANY_FILES, check(upload("image", 1), listOf(u1, u2)))
+        assertNull(check(upload("image", 2), listOf(u1, u2)))
+        assertNull(check(upload("file", null), listOf(u1, u2)))
         // 項目定義に無いキーは無視する。
         val form = FeedpulseForm("i", "s", "n", "bug", 1, FeedpulseFormDefinition(false, emptyList()))
         assertEquals(emptyMap<String, FieldErrorCode>(), FormValidator.validate(form, mapOf("zzz" to "x")))

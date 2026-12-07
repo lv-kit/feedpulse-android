@@ -24,7 +24,7 @@ import org.json.JSONObject
 
 /** 再送の設定。待ち時間は `baseDelayMs * 2^回数`。429 の `Retry-After` があればそちらを優先（[maxDelayMs] で頭打ち）。 */
 data class RetryPolicy(
-    val maxRetries: Int = 3,
+    val maxRetries: Int = 2,
     val baseDelayMs: Long = 1_000,
     val maxDelayMs: Long = 120_000,
 )
