@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `RetryPolicy.maxRetries` の既定を 3 から 2 に変更。送信は初回と合わせて最大 3 回試行する（iOS と同じ）。
+- `FormValidator` が `image` / `file` ブロックのアップロード ID（小文字 UUID の配列）の形式・重複・個数（`maxFiles`）を検証する（サーバーと同じ規則）。
+
 ## 0.2.1
 
 - コルーチンのキャンセルが通信中の `HttpURLConnection` に効かなかった問題を修正。キャンセル時に接続を切り、`CancellationException` として即座に抜ける。
