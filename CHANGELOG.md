@@ -5,6 +5,14 @@
 - `context.app` にアプリの `version` / `build` を自動で載せる。`Feedpulse.configure` に `appVersion` / `appBuild` / `environment`（任意）を追加。
 - `RetryPolicy.maxRetries` の既定を 3 から 2 に変更。送信は初回と合わせて最大 3 回試行する（iOS と同じ）。
 - `FormValidator` が `image` / `file` ブロックのアップロード ID（小文字 UUID の配列）の形式・重複・個数（`maxFiles`）を検証する（サーバーと同じ規則）。
+- 該当箇所ピッカー: 子の描画順を指定する `ChildDrawingOrderResolver` と、それを受け取る `Feedpulse.pickTarget` を追加。重なった View は Z 値も考慮して前後を判定する。
+- 該当箇所ピッカー: API 33 以上の予測型「戻る」でもキャンセルになる。編集可能な `TextView` の入力値を `label` に載せない。WebView の URL から認証情報を除く。`target.id` の上限を 128 にする。
+- `FormValidator` の規則をサーバーに揃える（定義に無いキーは無視、制御文字と前後の空白を除いた値で判定、文字数の既定上限など）。
+- 429 の再試行を修正。
+- セッションの期限を、受信した時点からの相対時間で判定する（応答の `Date` ヘッダーで補正）。
+- 並行する `refreshConfig` で、古い応答が新しい設定を上書きしないように修正。
+- 例外を `FeedpulseException` に揃える（独自の `AppAttestor` / `HttpTransport` の例外、不正な `expiresAt`、http でない URL）。未知のフォームで設定の再取得に失敗したときは通信エラーを返す。
+- `configure` の `baseUrl` は http / https だけを受け付ける。送信値の `NaN` / `Infinity` は `INVALID_FIELDS` にする。
 
 ## 0.2.1
 
