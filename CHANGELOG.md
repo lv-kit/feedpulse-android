@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - `context.app` にアプリの `version` / `build` を自動で載せる。`Feedpulse.configure` に `appVersion` / `appBuild` / `environment`（任意）を追加。
 - `RetryPolicy.maxRetries` の既定を 3 から 2 に変更。送信は初回と合わせて最大 3 回試行する（iOS と同じ）。
