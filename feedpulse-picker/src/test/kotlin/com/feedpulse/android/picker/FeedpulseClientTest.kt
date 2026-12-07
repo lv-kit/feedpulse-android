@@ -305,10 +305,10 @@ class FeedpulseClientTest {
     }
 
     @Test
-    fun appInfo_sdkIsSentWhenGivenAndValuesAreTruncated() {
-        val m = AppInfo.build({ null to null }, "v".repeat(300), null, null, sdk = "flutter")
-        assertEquals("flutter", m["sdk"])
-        assertEquals(128, m.getValue("version").length)
+    fun appInfo_blankOverrideFallsBackToDetectedAndValuesAreTruncated() {
+        assertEquals(mapOf("version" to "1.1.0", "build" to "45"), AppInfo.build({ "1.1.0" to "45" }, " ", "", null))
+        val m = AppInfo.build({ null to null }, "v".repeat(300), null, null)
+        assertEquals(64, m.getValue("version").length)
     }
 
     private fun canonical(v: Any?): String = when (v) {

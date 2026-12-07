@@ -97,6 +97,8 @@ object Feedpulse {
         require(host != null && (scheme == "https" || (scheme == "http" && host in DEV_HOSTS))) {
             "baseUrl は https（開発用の localhost / 127.0.0.1 / 10.0.2.2 のみ http 可）"
         }
+        val appContext = context.applicationContext
+        val detected by lazy { AppInfo.fromPackage(appContext) }
         return FeedpulseClient(
             publicKey = publicKey,
             baseUrl = baseUrl,
@@ -105,7 +107,7 @@ object Feedpulse {
             transport = UrlConnectionTransport(),
             store = PrefsConfigStore(context),
             appInfo = {
-                AppInfo.build({ AppInfo.fromPackage(context) }, appVersion, appBuild, environment)
+                AppInfo.build({ detected }, appVersion, appBuild, environment)
             },
         ).also { configured = it }
     }
