@@ -72,6 +72,9 @@ object Feedpulse {
      * @param publicKey 公開鍵（`pk_...`）。
      * @param baseUrl API のベース URL。
      * @param attestor アプリ証明の取得方法。既定は Play Integrity。
+     * @param appVersion `context.app.version`。null なら PackageInfo の versionName。
+     * @param appBuild `context.app.build`。null なら PackageInfo の versionCode。
+     * @param environment `context.app.environment`（production、staging など）。自動検出せず、指定時だけ送る。
      */
     @JvmOverloads
     fun configure(
@@ -79,6 +82,9 @@ object Feedpulse {
         publicKey: String,
         baseUrl: String = DEFAULT_BASE_URL,
         attestor: AppAttestor = PlayIntegrityAttestor(context),
+        appVersion: String? = null,
+        appBuild: String? = null,
+        environment: String? = null,
     ): FeedpulseClient {
         require(publicKey.isNotBlank()) { "publicKey が空" }
         val uri = try {
@@ -91,6 +97,8 @@ object Feedpulse {
         require(host != null && (scheme == "https" || (scheme == "http" && host in DEV_HOSTS))) {
             "baseUrl は https（開発用の localhost / 127.0.0.1 / 10.0.2.2 のみ http 可）"
         }
+        val appContext = context.applicationContext
+        val detected by lazy { AppInfo.fromPackage(appContext) }
         return FeedpulseClient(
             publicKey = publicKey,
             baseUrl = baseUrl,
@@ -98,6 +106,9 @@ object Feedpulse {
             attestor = attestor,
             transport = UrlConnectionTransport(),
             store = PrefsConfigStore(context),
+            appInfo = {
+                AppInfo.build({ detected }, appVersion, appBuild, environment)
+            },
         ).also { configured = it }
     }
 

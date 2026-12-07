@@ -46,6 +46,7 @@ class FeedpulseClient internal constructor(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val deviceContext: () -> Map<String, String> = ::defaultDeviceContext,
+    private val appInfo: () -> Map<String, String> = { emptyMap() },
     private val newIdempotencyKey: () -> String = ::randomIdempotencyKey,
 ) {
     private val base = baseUrl.trimEnd('/')
@@ -171,6 +172,7 @@ class FeedpulseClient internal constructor(
         if (target != null && form.definition.allowTarget) auto["target"] = target.toMap()
         val context = LinkedHashMap<String, Any>()
         context["auto"] = auto
+        appInfo().takeIf { it.isNotEmpty() }?.let { context["app"] = LinkedHashMap(it) }
         if (!custom.isNullOrEmpty()) context["custom"] = custom
         identityToken?.let { context["identity"] = it }
 

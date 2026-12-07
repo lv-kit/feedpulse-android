@@ -96,6 +96,7 @@ class FeedpulseClientTest {
         keys: List<String> = listOf("k3FvQ2mT9xLw8RzB"),
         transport: HttpTransport = UrlConnectionTransport(),
         appId: String = "com.example.app",
+        appInfo: () -> Map<String, String> = { emptyMap() },
     ): FeedpulseClient {
         val it = keys.iterator()
         var last = keys.last()
@@ -109,6 +110,7 @@ class FeedpulseClientTest {
             nowMillis = { now },
             sleep = { sleeps.add(it) },
             deviceContext = deviceContext,
+            appInfo = appInfo,
             newIdempotencyKey = { if (it.hasNext()) it.next().also { k -> last = k } else last },
         )
     }
@@ -245,7 +247,7 @@ class FeedpulseClientTest {
 
     @Test
     fun submitFixtures_success() {
-        for (name in listOf("submit-ok", "submit-ok-with-identity")) {
+        for (name in listOf("submit-ok", "submit-ok-with-identity", "submit-ok-app-info", "submit-app-info-invalid-ignored")) {
             seen.clear()
             happyRoutes()
             val body = substitute(fx(name).getJSONObject("request").getJSONObject("body"), "id.jwt.token") as JSONObject
@@ -253,9 +255,13 @@ class FeedpulseClientTest {
             val fields = body.getJSONObject("fields").let { f -> f.keys().asSequence().associateWith { f.get(it) } }
             val custom = ctx?.optJSONObject("custom")?.let { f -> f.keys().asSequence().associateWith { f.get(it) as Any } }
             val auto = ctx?.optJSONObject("auto")
-            val c2 = client(deviceContext = { auto?.let { a -> a.keys().asSequence().associateWith { a.getString(it) } } ?: emptyMap() })
+            val app = ctx?.optJSONObject("app")
+            val c2 = client(
+                deviceContext = { auto?.let { a -> a.keys().asSequence().associateWith { a.getString(it) } } ?: emptyMap() },
+                appInfo = { app?.let { a -> a.keys().asSequence().associateWith { a.getString(it) } } ?: emptyMap() },
+            )
             if (ctx?.optString("identity")?.isNotEmpty() == true) c2.identify(ctx.getString("identity"))
-            val receipt = runBlocking { c2.submit(formId, fields, custom = custom, idempotencyKey = body.getString("idempotencyKey")) }
+            val receipt = runBlocking { c2.submit(formId, fields, custom = custom, idempotencyKey = body.optString("idempotencyKey").ifEmpty { null }) }
             assertEquals(name, respBody(name).getString("id"), receipt.id)
 
             val req = requests("/v1/submit").single()
@@ -266,8 +272,43 @@ class FeedpulseClientTest {
             val sent = json(req.body.readUtf8())
             // context.auto は fixture にある場合のみ比較し、無ければ空 auto が付く。
             if (ctx?.has("auto") != true) sent.getJSONObject("context").remove("auto")
+            // fixture に冪等キーが無いケースは、SDK が生成したキーを比較から外す。
+            if (!body.has("idempotencyKey")) sent.remove("idempotencyKey")
             assertEquals(name, canonical(body), canonical(sent))
         }
+    }
+
+    @Test
+    fun appInfo_isOmittedWhenEmpty() {
+        happyRoutes()
+        runBlocking { client().submit(formId, mapOf("title" to "x", "severity" to "high")) }
+        val sent = json(requests("/v1/submit").single().body.readUtf8())
+        assertFalse(sent.getJSONObject("context").has("app"))
+    }
+
+    @Test
+    fun appInfo_detectedValuesAreSent() {
+        val m = AppInfo.build({ "1.1.0" to "45" }, null, null, null)
+        assertEquals(mapOf("version" to "1.1.0", "build" to "45"), m)
+    }
+
+    @Test
+    fun appInfo_overridesWinAndEnvironmentOnlyWhenGiven() {
+        val m = AppInfo.build({ "1.1.0" to "45" }, "2.0.0", "99", "staging")
+        assertEquals(mapOf("version" to "2.0.0", "build" to "99", "environment" to "staging"), m)
+    }
+
+    @Test
+    fun appInfo_blankAndMissingKeysAreDropped() {
+        assertEquals(emptyMap<String, String>(), AppInfo.build({ null to null }, " ", "", null))
+        assertEquals(mapOf("build" to "7"), AppInfo.build({ null to "7" }, null, null, null))
+    }
+
+    @Test
+    fun appInfo_blankOverrideFallsBackToDetectedAndValuesAreTruncated() {
+        assertEquals(mapOf("version" to "1.1.0", "build" to "45"), AppInfo.build({ "1.1.0" to "45" }, " ", "", null))
+        val m = AppInfo.build({ null to null }, "v".repeat(300), null, null)
+        assertEquals(64, m.getValue("version").length)
     }
 
     private fun canonical(v: Any?): String = when (v) {
