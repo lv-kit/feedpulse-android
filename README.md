@@ -122,7 +122,7 @@ Jetpack Compose からは `Feedpulse.client.config`（`StateFlow<FeedpulseConfig
 ```kotlin
 val handle = Feedpulse.pickTarget(activity, PickerOptions(labelMaxChars = 40, screenName = "Checkout")) { result ->
     when (result) {
-        is PickResult.Selected -> Feedpulse.submit(formId, fields, target = result.target)
+        is PickResult.Selected -> pickedTarget = result.target // Feedpulse.submit(..., target = pickedTarget) に渡す
         PickResult.Cancelled -> Unit
         is PickResult.Unavailable -> Unit // FLAG_SECURE の画面など
     }
