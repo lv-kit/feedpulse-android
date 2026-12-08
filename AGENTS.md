@@ -1,7 +1,7 @@
 # FeedPulse Android — エージェント向けガイド
 
 FeedPulse（Cloudflare Workers 上のフィードバック収集・配信 SaaS）の Android 向けクライアント。Kotlin / Gradle ベースのネイティブアプリ。
-バックエンド API は `lv-kit/feedpulse-web` の `apps/ingest`（公開 API）。API の仕様変更はそちらを正とする。
+バックエンド API は `stargazy-xyz/feedpulse-web` の `apps/ingest`（公開 API）。API の仕様変更はそちらを正とする。
 
 定義されていないコマンドを推測で書かない。
 
@@ -28,7 +28,7 @@ Branch protection に必須ステータスチェック `CI` が残っている�
 
 ## API 契約
 
-- 正本は `lv-kit/feedpulse-web` の `packages/shared/src/native/fixtures/contract.json`。`contract.json` はその写しで、手で編集しない
+- 正本は `stargazy-xyz/feedpulse-web` の `packages/shared/src/native/fixtures/contract.json`。`contract.json` はその写しで、手で編集しない
 - 契約が変わったら、正本で置き換える。`TargetSchema.kt`（web の `sanitizeAutoTarget` の写し）も追随させる。テストは fixture を MockWebServer で再生して検証する
 - 他の SDK（ios / rn / flutter）と契約・挙動を揃える。仕様の追加・変更は正本側で決める
 
