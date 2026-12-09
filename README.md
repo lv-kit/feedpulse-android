@@ -6,7 +6,7 @@ Feedpulse Android SDK。ヘッドレス（UI・スクリーンショット無し
 
 > **利用には Feedpulse への登録が必要。** SDK を使う前に <https://feedpulse.stargazy.xyz/> でアカウントを登録し、プロジェクトを作成して公開鍵（`pk_`）を発行する。
 
-要件: minSdk 23 以上 / compileSdk 36（`feedpulse-compose` は 37.2。Compose 1.13 系の依存が要求する） / JDK 17。成果物は GitHub Packages（`https://maven.pkg.github.com/lv-kit/feedpulse-android`）で配布している。Maven Central には未公開。
+要件: minSdk 23 以上 / compileSdk 36（`feedpulse-compose` は 37.2。Compose 1.13 系の依存が要求する） / JDK 17。成果物は GitHub Packages（`https://maven.pkg.github.com/stargazy-xyz/feedpulse-android`）で配布している。Maven Central には未公開。
 
 ### 1. リポジトリと認証を追加する
 
@@ -25,7 +25,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven {
-            url = uri("https://maven.pkg.github.com/lv-kit/feedpulse-android")
+            url = uri("https://maven.pkg.github.com/stargazy-xyz/feedpulse-android")
             credentials {
                 username = providers.gradleProperty("gpr.user").orNull
                 password = providers.gradleProperty("gpr.key").orNull
@@ -41,8 +41,8 @@ CI では `gpr.user` / `gpr.key` の代わりに環境変数や CI のシーク�
 
 ```kotlin
 dependencies {
-    implementation("com.feedpulse:feedpulse-picker:0.3.0")   // 本体（View 対応）
-    implementation("com.feedpulse:feedpulse-compose:0.3.0")  // Jetpack Compose を使う場合のみ追加
+    implementation("com.feedpulse:feedpulse-picker:0.4.0")   // 本体（View 対応）
+    implementation("com.feedpulse:feedpulse-compose:0.4.0")  // Jetpack Compose を使う場合のみ追加
 }
 ```
 
