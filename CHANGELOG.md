@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- **ビルドに使うツールチェーンを Android Gradle Plugin 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 に更新。** 古い Kotlin コンパイラを使うアプリは、成果物を読み込めない可能性があるため、利用側のツールチェーンも更新する。
+- 依存を更新（`kotlinx-coroutines-core` 1.11.0、`play:integrity` 1.6.0、Compose BOM 2026.12.00）。`feedpulse-compose` は compileSdk 37.2 が必要。
+- 公開先の GitHub Packages を `stargazy-xyz/feedpulse-android` に変更（利用側の `repositories` の URL を差し替える）。
+
 ## 0.3.0
 
 - `context.app` にアプリの `version` / `build` を自動で載せる。`Feedpulse.configure` に `appVersion` / `appBuild` / `environment`（任意）を追加。

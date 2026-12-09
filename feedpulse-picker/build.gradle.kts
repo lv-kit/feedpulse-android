@@ -21,14 +21,14 @@ android {
 kotlin { jvmToolchain(17) }
 
 group = "com.feedpulse"
-version = "0.3.0"
+version = "0.4.0"
 
 afterEvaluate {
     publishing {
         repositories {
             maven {
                 name = "GitHubPackages"
-                url = uri("https://maven.pkg.github.com/lv-kit/feedpulse-android")
+                url = uri("https://maven.pkg.github.com/stargazy-xyz/feedpulse-android")
                 credentials {
                     username = System.getenv("GITHUB_ACTOR")
                     password = System.getenv("GITHUB_TOKEN")
@@ -42,7 +42,7 @@ afterEvaluate {
                 pom {
                     name.set("feedpulse-picker")
                     description.set("Feedpulse Android SDK: 該当箇所ピッカー・設定取得・送信")
-                    url.set("https://github.com/lv-kit/feedpulse-android")
+                    url.set("https://github.com/stargazy-xyz/feedpulse-android")
                     licenses {
                         license {
                             name.set("MIT License")
