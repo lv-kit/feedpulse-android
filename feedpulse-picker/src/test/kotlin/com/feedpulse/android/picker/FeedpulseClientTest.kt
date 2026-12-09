@@ -29,10 +29,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
 /** 契約 fixture（web の packages/shared/src/native/fixtures/contract.json の写し）を読み、モックサーバーとして使う。 */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FeedpulseClientTest {
     private lateinit var server: MockWebServer
     private val sleeps = ArrayList<Long>()

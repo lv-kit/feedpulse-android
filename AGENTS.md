@@ -8,7 +8,7 @@ FeedPulse（Cloudflare Workers 上のフィードバック収集・配信 SaaS�
 ## 構成
 
 - Gradle マルチモジュール（`settings.gradle.kts`）。`feedpulse-picker`（設定取得・送信・該当箇所ピッカー）と `feedpulse-compose`（Compose 連携）
-- Kotlin 2.2 / AGP 8.13 / JDK 17 / compileSdk 36 / minSdk 23（ルートと各モジュールの `build.gradle.kts`）
+- Kotlin 2.5 / AGP 9.5 / Gradle 9.9 / JDK 17 / compileSdk 36（compose は 37.2） / minSdk 23（ルートと各モジュールの `build.gradle.kts`）
 - テストは各モジュールの `src/test/`。契約 fixture は `feedpulse-picker/src/test/resources/contract.json`
 
 ## 検証
