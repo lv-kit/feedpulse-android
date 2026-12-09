@@ -1,13 +1,16 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     `maven-publish`
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.feedpulse.android.compose"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig {
         minSdk = 23
         consumerProguardFiles("consumer-rules.pro")
@@ -59,7 +62,7 @@ afterEvaluate {
 
 dependencies {
     api(project(":feedpulse-picker"))
-    implementation(platform("androidx.compose:compose-bom:2025.10.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
@@ -71,5 +74,7 @@ dependencies {
 
 // ui-test-manifest は debug のみ。release の単体テストは回さない。
 androidComponents {
-    beforeVariants { it.enableUnitTest = it.buildType == "debug" }
+    beforeVariants {
+        it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = it.buildType == "debug"
+    }
 }
