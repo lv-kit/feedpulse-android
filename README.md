@@ -170,4 +170,9 @@ Compose の自動取得（text / testTag）は `ViewRootForTest`（半内部 API
 
 ## ビルド
 
-JDK 17 + Android SDK。`JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew test`
+JDK 17 + Android SDK。SDK の場所は `ANDROID_HOME` か `local.properties` の `sdk.dir` で指定する。JDK 17 は `JAVA_HOME` で指定する。Homebrew の `openjdk@17` は `/usr/libexec/java_home` では検出されないため、次のように指定する。
+
+```bash
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+./gradlew test
+```
